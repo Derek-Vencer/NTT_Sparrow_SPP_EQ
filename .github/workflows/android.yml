@@ -1,4 +1,4 @@
-name: Build v4.9.6 OTA Debug APK
+name: Build v4.9.7 OTA Debug APK
 on:
   push:
     branches: [main]
@@ -6,6 +6,7 @@ on:
       - 'NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source.zip'
       - '.github/workflows/android.yml'
       - 'patches/v4.9.6.py'
+      - 'patches/v4.9.7.patch.gz.b64'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +26,15 @@ jobs:
       - name: Apply verified v4.9.6 source patch
         working-directory: NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source
         run: python3 ../patches/v4.9.6.py
+      - name: Apply verified v4.9.7 source patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d patches/v4.9.7.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/v497.patch"
+          echo "2b684e4dad6dc2b86c54782918abab674320880648dfa36d12d7ad6912884765  $RUNNER_TEMP/v497.patch" | sha256sum -c -
+          git apply --check --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v497.patch"
+          git apply --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v497.patch"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,7 +49,7 @@ jobs:
           set -euo pipefail
           j=app/src/main/java/com/ntt/sparrow/sppeq
           mkdir -p "$RUNNER_TEMP/host-tests"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/host-tests" tools/{KeyMapDraftTest,ParseJava,OtaProtocolTest,FirmwarePickerTest,OtaSessionPolicyTest}.java "$j"/{KeyMapDraft,SparrowFirmwarePicker,SparrowOtaProtocol,SparrowOtaSessionPolicy}.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/host-tests" tools/{KeyMapDraftTest,ParseJava,OtaProtocolTest,FirmwarePickerTest,OtaSessionPolicyTest}.java "$j"/{KeyMapDraft,SparrowFirmwarePicker,SparrowOtaProtocol,SparrowOtaSessionPolicy,SparrowOtaVerification}.java
           for test in KeyMapDraftTest FirmwarePickerTest OtaProtocolTest OtaSessionPolicyTest; do
             java -cp "$RUNNER_TEMP/host-tests" "com.ntt.sparrow.sppeq.$test"
           done
@@ -85,16 +95,16 @@ jobs:
         run: |
           set -euo pipefail
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0"
-          name=NTT_Sparrow_SPP_EQ_v4.9.6_OTA_Debug.apk
+          name=NTT_Sparrow_SPP_EQ_v4.9.7_OTA_Debug.apk
           cp NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk "dist/$name"
           "$tools/apksigner" verify --verbose --print-certs "dist/$name" | tee dist/Signing-Verification.txt
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' dist/Signing-Verification.txt
           "$tools/aapt" dump badging "dist/$name" > dist/APK-Info.txt
-          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='496' versionName='4.9.6'" dist/APK-Info.txt
+          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='497' versionName='4.9.7'" dist/APK-Info.txt
           (cd dist && sha256sum "$name" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: NTT-Sparrow-v4.9.6-OTA-Debug
+          name: NTT-Sparrow-v4.9.7-OTA-Debug
           path: dist/
           if-no-files-found: error
           retention-days: 30
