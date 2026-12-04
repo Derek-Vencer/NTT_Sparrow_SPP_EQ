@@ -1,10 +1,11 @@
-name: Build v4.9.5 OTA Debug APK
+name: Build v4.9.6 OTA Debug APK
 on:
   push:
     branches: [main]
     paths:
       - 'NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source.zip'
       - '.github/workflows/android.yml'
+      - 'patches/v4.9.6.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +22,9 @@ jobs:
           echo 'd1e3ba783f87d27f5e9c7ed91dad14374603df65e1b86e29a57ff5562d010c5d  NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source.zip' | sha256sum -c -
           unzip -q NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source.zip
           test -f NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build.gradle
+      - name: Apply verified v4.9.6 source patch
+        working-directory: NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source
+        run: python3 ../patches/v4.9.6.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -81,16 +85,16 @@ jobs:
         run: |
           set -euo pipefail
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0"
-          name=NTT_Sparrow_SPP_EQ_v4.9.5_OTA_Debug.apk
+          name=NTT_Sparrow_SPP_EQ_v4.9.6_OTA_Debug.apk
           cp NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk "dist/$name"
           "$tools/apksigner" verify --verbose --print-certs "dist/$name" | tee dist/Signing-Verification.txt
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' dist/Signing-Verification.txt
           "$tools/aapt" dump badging "dist/$name" > dist/APK-Info.txt
-          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='495' versionName='4.9.5'" dist/APK-Info.txt
+          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='496' versionName='4.9.6'" dist/APK-Info.txt
           (cd dist && sha256sum "$name" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: NTT-Sparrow-v4.9.5-OTA-Debug
+          name: NTT-Sparrow-v4.9.6-OTA-Debug
           path: dist/
           if-no-files-found: error
           retention-days: 30
