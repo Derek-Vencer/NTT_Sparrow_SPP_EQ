@@ -1,4 +1,4 @@
-name: Build v4.9.9 OTA Debug APK
+name: Build v5.0.0 OTA Debug APK
 on:
   push:
     branches: [main]
@@ -9,6 +9,7 @@ on:
       - 'patches/v4.9.7.patch.gz.b64'
       - 'patches/v4.9.8.patch.gz.b64'
       - 'patches/v4.9.9.patch.gz.b64'
+      - 'patches/v5.0.0.patch.gz.b64'
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,6 +53,15 @@ jobs:
           echo "7f046e4aa5b48ae5d77b058acc4639ac6a9b69c7af7c4be1ebbe5c66f85b30f6  $RUNNER_TEMP/v499.patch" | sha256sum -c -
           git apply --check --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v499.patch"
           git apply --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v499.patch"
+      - name: Apply verified v5.0.0 idle UI patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d patches/v5.0.0.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/v500.patch"
+          echo "970272b574534ece288559b420494bd5fe414bd8f3741e705d37dc985e0d2ccf  $RUNNER_TEMP/v500.patch" | sha256sum -c -
+          git apply --check --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v500.patch"
+          git apply --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v500.patch"
+
 
 
 
@@ -91,22 +101,33 @@ jobs:
           test -x "$sdk/build-tools/35.0.0/apksigner"
           test -x "$sdk/build-tools/35.0.0/aapt"
           echo "Android SDK ready: $sdk"
-      - name: Set up test signing
+      - name: Require persistent signing identity
         shell: bash
         env:
-          DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+          SPARROW_SIGNING_JSON: ${{ secrets.SPARROW_FIXED_SIGNING_JSON }}
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          mkdir -p dist
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            umask 077
-            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
-            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
-            echo 'Existing debug key supplied through repository secret; certificate must still match installed APK.' > dist/Signing-Mode.txt
-          else
-            echo 'WARNING: Runner debug signing only. This APK may require uninstalling the existing application, and future runner-signed APKs may have different certificates.' | tee dist/Signing-Mode.txt
+          umask 077
+          if [ -z "$SPARROW_SIGNING_JSON" ]; then
+            echo "::error::Set repository Actions secret SPARROW_FIXED_SIGNING_JSON before publishing v5.0.0."
+            exit 1
           fi
+          python3 - <<'PY'
+          import os,json,base64
+          from pathlib import Path
+          cfg=json.loads(os.environ['SPARROW_SIGNING_JSON'])
+          if not isinstance(cfg['password'],str) or not cfg['password'] or '\n' in cfg['password']:
+              raise SystemExit('Invalid signing password')
+          root=Path(os.environ['RUNNER_TEMP'])
+          (root/'sparrow-rd.p12').write_bytes(base64.b64decode(cfg['keystore_b64'],validate=True))
+          (root/'sparrow-signing-pass').write_text(cfg['password'])
+          PY
+          SPARROW_SIGNING_PASSWORD="$(cat "$RUNNER_TEMP/sparrow-signing-pass")"
+          export SPARROW_SIGNING_PASSWORD
+          keytool -exportcert -alias sparrowdebug -storetype PKCS12 -keystore "$RUNNER_TEMP/sparrow-rd.p12" -storepass:env SPARROW_SIGNING_PASSWORD > "$RUNNER_TEMP/sparrow-cert.der"
+          echo "60c5a3c2175ab2e609605dc8f444db9dc2144a5809676900a57e3360e62b5008  $RUNNER_TEMP/sparrow-cert.der" | sha256sum -c -
+          mkdir -p dist
+          echo 'Persistent Sparrow RD signing certificate verified. No ephemeral signing fallback.' > dist/Signing-Mode.txt
       - name: Build APK
         working-directory: NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source
         run: gradle --no-daemon :app:assembleDebug
@@ -115,19 +136,20 @@ jobs:
         run: |
           set -euo pipefail
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0"
-          name=NTT_Sparrow_SPP_EQ_v4.9.9_OTA_Debug.apk
-          cp NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk "dist/$name"
+          name=NTT_Sparrow_SPP_EQ_v5.0.0_OTA_Debug.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/sparrow-rd.p12" --ks-type PKCS12 --ks-key-alias sparrowdebug --ks-pass "file:$RUNNER_TEMP/sparrow-signing-pass" --key-pass "file:$RUNNER_TEMP/sparrow-signing-pass" --out "dist/$name" NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk
           "$tools/apksigner" verify --verbose --print-certs "dist/$name" | tee dist/Signing-Verification.txt
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' dist/Signing-Verification.txt
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: 60c5a3c2175ab2e609605dc8f444db9dc2144a5809676900a57e3360e62b5008' dist/Signing-Verification.txt
           "$tools/aapt" dump badging "dist/$name" > dist/APK-Info.txt
-          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='499' versionName='4.9.9'" dist/APK-Info.txt
+          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='500' versionName='5.0.0'" dist/APK-Info.txt
           (cd dist && sha256sum "$name" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: NTT-Sparrow-v4.9.9-OTA-Debug
+          name: NTT-Sparrow-v5.0.0-OTA-Debug
           path: dist/
           if-no-files-found: error
           retention-days: 30
       - name: Clean signing key
         if: always()
-        run: rm -f "$HOME/.android/debug.keystore"
+        run: rm -f "$HOME/.android/debug.keystore" "$RUNNER_TEMP/sparrow-rd.p12" "$RUNNER_TEMP/sparrow-signing-pass" "$RUNNER_TEMP/sparrow-cert.der"
