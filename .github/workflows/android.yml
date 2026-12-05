@@ -137,7 +137,12 @@ jobs:
           set -euo pipefail
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0"
           name=NTT_Sparrow_SPP_EQ_v5.0.0_OTA_Debug.apk
-          "$tools/apksigner" sign --ks "$RUNNER_TEMP/sparrow-rd.p12" --ks-type PKCS12 --ks-key-alias sparrowdebug --ks-pass "file:$RUNNER_TEMP/sparrow-signing-pass" --key-pass "file:$RUNNER_TEMP/sparrow-signing-pass" --out "dist/$name" NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk
+          # Resolve the password once; apksigner consumes separate lines when
+          # the same password file is passed for both keystore and key.
+          SPARROW_SIGNING_PASSWORD="$(cat "$RUNNER_TEMP/sparrow-signing-pass")"
+          export SPARROW_SIGNING_PASSWORD
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/sparrow-rd.p12" --ks-type PKCS12 --ks-key-alias sparrowdebug --ks-pass env:SPARROW_SIGNING_PASSWORD --key-pass env:SPARROW_SIGNING_PASSWORD --out "dist/$name" NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source/app/build/outputs/apk/debug/app-debug.apk
+          unset SPARROW_SIGNING_PASSWORD
           "$tools/apksigner" verify --verbose --print-certs "dist/$name" | tee dist/Signing-Verification.txt
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' dist/Signing-Verification.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: 60c5a3c2175ab2e609605dc8f444db9dc2144a5809676900a57e3360e62b5008' dist/Signing-Verification.txt
