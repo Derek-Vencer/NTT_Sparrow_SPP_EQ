@@ -1,4 +1,4 @@
-name: Build v5.0.1 OTA Debug APK
+name: Build v5.0.2 OTA Debug APK
 on:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - 'patches/v4.9.9.patch.gz.b64'
       - 'patches/v5.0.0.patch.gz.b64'
       - 'patches/v5.0.1.patch.gz.b64'
+      - 'patches/v5.0.2.patch.gz.b64'
   workflow_dispatch:
 permissions:
   contents: read
@@ -70,6 +71,15 @@ jobs:
           echo "fc71c0b1e9da9fce37fc65411e67e5a06749d6d960cc0096ed66adb54ef9ffe7  $RUNNER_TEMP/v501.patch" | sha256sum -c -
           git apply --check --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v501.patch"
           git apply --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v501.patch"
+      - name: Apply verified v5.0.2 product marker patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d patches/v5.0.2.patch.gz.b64 | gzip -d > "$RUNNER_TEMP/v502.patch"
+          echo "38b8d4400a106ba864caf4ab021bb3cd6d24fb1b6da64763d5870a1af2fe6c6b  $RUNNER_TEMP/v502.patch" | sha256sum -c -
+          git apply --check --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v502.patch"
+          git apply --directory=NTT_Sparrow_SPP_EQ_v4_9_5_UI_OTA_Source "$RUNNER_TEMP/v502.patch"
+
 
 
 
@@ -146,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/35.0.0"
-          name=NTT_Sparrow_SPP_EQ_v5.0.1_OTA_Debug.apk
+          name=NTT_Sparrow_SPP_EQ_v5.0.2_OTA_Debug.apk
           # Resolve the password once; apksigner consumes separate lines when
           # the same password file is passed for both keystore and key.
           SPARROW_SIGNING_PASSWORD="$(cat "$RUNNER_TEMP/sparrow-signing-pass")"
@@ -157,11 +167,11 @@ jobs:
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' dist/Signing-Verification.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: 60c5a3c2175ab2e609605dc8f444db9dc2144a5809676900a57e3360e62b5008' dist/Signing-Verification.txt
           "$tools/aapt" dump badging "dist/$name" > dist/APK-Info.txt
-          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='501' versionName='5.0.1'" dist/APK-Info.txt
+          grep -q "package: name='com.ntt.sparrow.sppeq' versionCode='502' versionName='5.0.2'" dist/APK-Info.txt
           (cd dist && sha256sum "$name" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: NTT-Sparrow-v5.0.1-OTA-Debug
+          name: NTT-Sparrow-v5.0.2-OTA-Debug
           path: dist/
           if-no-files-found: error
           retention-days: 30
